@@ -1,0 +1,425 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Cable Pull Tension Calculator | Wind Calculations</title>
+<meta name="description" content="Free cable pulling tension calculator. Checks pulling tension, sidewall bearing pressure, conduit fill, and jam ratio per NEC Chapter 9 and capstan equation.">
+<link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;700&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+*{margin:0;padding:0;box-sizing:border-box}
+body{background:#050505;color:#e5e5e5;font-family:'Inter',-apple-system,sans-serif;min-height:100vh}
+.header{padding:32px 24px 24px;border-bottom:1px solid #1a1a1a}
+.header-inner{display:flex;align-items:center;gap:12px;max-width:640px;margin:0 auto}
+.logo{width:36px;height:36px;border-radius:10px;background:linear-gradient(135deg,#f59e0b,#d97706);display:flex;align-items:center;justify-content:center;font-size:18px;font-weight:800;color:#000}
+.header h1{font-size:20px;font-weight:700;letter-spacing:-0.02em}
+.header p{font-size:12px;color:#525252}
+.container{padding:24px;max-width:640px;margin:0 auto}
+.section-label{font-size:11px;color:#525252;letter-spacing:0.1em;text-transform:uppercase;margin-bottom:16px;font-weight:600}
+.grid-2{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.grid-3{display:grid;grid-template-columns:1fr 1fr 1fr;gap:12px}
+.field{margin-bottom:16px}
+.field label{display:block;font-size:12px;color:#737373;margin-bottom:6px;letter-spacing:0.04em;text-transform:uppercase}
+.field-row{display:flex;align-items:center;gap:8px}
+.field input,.field select{flex:1;width:100%;background:#0a0a0a;border:1px solid #262626;border-radius:8px;padding:10px 14px;color:#e5e5e5;font-size:15px;font-family:'JetBrains Mono',monospace;outline:none}
+.field input:focus,.field select:focus{border-color:#404040}
+.field select{cursor:pointer;appearance:none;background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 12 12'%3E%3Cpath d='M3 5l3 3 3-3' fill='none' stroke='%23737373' stroke-width='1.5'/%3E%3C/svg%3E");background-repeat:no-repeat;background-position:right 12px center}
+.field .unit{color:#525252;font-size:12px;min-width:30px}
+.section{margin-bottom:32px}
+.card{background:#0a0a0a;border-radius:12px;border:1px solid #1a1a1a;padding:20px;margin-bottom:16px}
+.cross-section{display:flex;align-items:center;gap:24px;margin-bottom:32px}
+.cross-section .info{font-size:13px;color:#a3a3a3;line-height:1.7}
+.cross-section .info-label{font-size:12px;color:#737373;margin-bottom:8px}
+.results-header{display:flex;align-items:center;justify-content:space-between;margin-bottom:16px}
+.results-card{background:#0a0a0a;border-radius:12px;padding:4px 20px;margin-bottom:32px}
+.results-card.pass{border:1px solid #14532d}
+.results-card.fail{border:1px solid #7f1d1d}
+.result-row{display:flex;justify-content:space-between;align-items:center;padding:14px 0;border-bottom:1px solid #1a1a1a}
+.result-row:last-child{border-bottom:none}
+.result-label{color:#a3a3a3;font-size:13px;margin-bottom:2px}
+.result-note{color:#525252;font-size:11px}
+.result-value{display:flex;align-items:center;gap:12px}
+.result-num{font-size:20px;font-weight:700;color:#e5e5e5;font-family:'JetBrains Mono',monospace}
+.result-unit{color:#525252;font-size:12px}
+.badge{display:inline-flex;align-items:center;gap:6px;padding:4px 12px;border-radius:20px;font-size:12px;font-weight:600;letter-spacing:0.02em}
+.badge.pass{background:#0a2e1a;color:#4ade80;border:1px solid #166534}
+.badge.fail{background:#2e0a0a;color:#f87171;border:1px solid #7f1d1d}
+.tension-bar-wrap{margin-bottom:32px}
+.tension-bar-label{font-size:12px;color:#737373;margin-bottom:12px}
+.tension-bar{position:relative;height:32px;background:#171717;border-radius:8px;overflow:hidden}
+.tension-bar-fill{position:absolute;top:0;left:0;height:100%;border-radius:8px;transition:width 0.5s ease}
+.tension-bar-fill.ok{background:linear-gradient(90deg,#166534,#15803d)}
+.tension-bar-fill.warn{background:linear-gradient(90deg,#166534,#854d0e)}
+.tension-bar-fill.fail{background:linear-gradient(90deg,#991b1b,#dc2626)}
+.tension-bar-pct{position:absolute;top:50%;left:12px;transform:translateY(-50%);font-size:12px;font-weight:700;font-family:'JetBrains Mono',monospace;color:#fff;z-index:1}
+.tension-bar-range{display:flex;justify-content:space-between;margin-top:6px;font-size:11px;color:#525252}
+.methodology{font-size:12px;color:#525252;line-height:1.8}
+.methodology p{margin:0 0 8px}
+.methodology p:last-child{margin:0}
+.disclaimer{background:#1a0a0a;border-radius:12px;border:1px solid #2a1515;padding:20px;margin-bottom:32px}
+.disclaimer h3{font-size:11px;color:#f87171;letter-spacing:0.1em;text-transform:uppercase;margin-bottom:10px;font-weight:600}
+.disclaimer p{font-size:12px;color:#737373;line-height:1.8;margin:0 0 8px}
+.disclaimer p:last-child{margin:0}
+.footer{text-align:center;padding:24px 0 40px;border-top:1px solid #1a1a1a}
+.footer p:first-child{color:#404040;font-size:12px;margin-bottom:8px}
+.footer p:last-child{color:#737373;font-size:13px}
+.color-pass{color:#4ade80}
+.color-fail{color:#f87171}
+@media(max-width:520px){
+  .grid-2,.grid-3{grid-template-columns:1fr}
+  .result-row{flex-direction:column;align-items:flex-start;gap:8px}
+  .cross-section{flex-direction:column}
+}
+</style>
+</head>
+<body>
+
+<div class="header">
+  <div class="header-inner">
+    <div class="logo">⚡</div>
+    <div>
+      <h1>Cable pull tension calculator</h1>
+      <p>NEC Ch. 9 · Capstan equation · SWBP analysis</p>
+    </div>
+  </div>
+</div>
+
+<div class="container">
+
+  <!-- Conductor & Conduit -->
+  <div class="section">
+    <div class="section-label">Conductor & conduit</div>
+    <div class="grid-2">
+      <div class="field">
+        <label>Conductor size</label>
+        <select id="conductorSize" onchange="recalc()">
+          <option value="250 MCM">250 MCM</option>
+          <option value="300 MCM">300 MCM</option>
+          <option value="350 MCM">350 MCM</option>
+          <option value="400 MCM">400 MCM</option>
+          <option value="500 MCM">500 MCM</option>
+          <option value="600 MCM" selected>600 MCM</option>
+          <option value="750 MCM">750 MCM</option>
+          <option value="1000 MCM">1000 MCM</option>
+        </select>
+      </div>
+      <div class="field">
+        <label>Conduit size</label>
+        <select id="conduitSize" onchange="recalc()">
+          <option value='2"'>2"</option>
+          <option value='2-1/2"'>2-1/2"</option>
+          <option value='3"'>3"</option>
+          <option value='3-1/2"'>3-1/2"</option>
+          <option value='4"' selected>4"</option>
+          <option value='5"'>5"</option>
+          <option value='6"'>6"</option>
+        </select>
+      </div>
+    </div>
+    <div class="grid-2">
+      <div class="field">
+        <label>Number of conductors</label>
+        <div class="field-row">
+          <input type="number" id="numConductors" value="3" min="1" max="6" step="1" oninput="recalc()">
+        </div>
+      </div>
+      <div class="field">
+        <label>Friction coefficient</label>
+        <div class="field-row">
+          <input type="number" id="frictionCoeff" value="0.35" min="0.1" max="0.8" step="0.05" oninput="recalc()">
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Route Geometry -->
+  <div class="section">
+    <div class="section-label">Route geometry</div>
+    <div class="grid-2">
+      <div class="field">
+        <label>Straight run before bend</label>
+        <div class="field-row">
+          <input type="number" id="straightBefore" value="100" min="0" oninput="recalc()">
+          <span class="unit">ft</span>
+        </div>
+      </div>
+      <div class="field">
+        <label>Straight run after bend</label>
+        <div class="field-row">
+          <input type="number" id="straightAfter" value="50" min="0" oninput="recalc()">
+          <span class="unit">ft</span>
+        </div>
+      </div>
+    </div>
+    <div class="grid-3">
+      <div class="field">
+        <label>Number of bends</label>
+        <div class="field-row">
+          <input type="number" id="numBends" value="1" min="0" max="10" step="1" oninput="recalc()">
+        </div>
+      </div>
+      <div class="field">
+        <label>Bend radius</label>
+        <div class="field-row">
+          <input type="number" id="bendRadius" value="16" min="1" oninput="recalc()">
+          <span class="unit">in</span>
+        </div>
+      </div>
+      <div class="field">
+        <label>Bend angle</label>
+        <div class="field-row">
+          <input type="number" id="bendAngle" value="90" min="0" max="360" oninput="recalc()">
+          <span class="unit">°</span>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Cross-section diagram -->
+  <div class="card cross-section" id="crossSection"></div>
+
+  <!-- Results -->
+  <div id="resultsSection"></div>
+
+  <!-- Methodology -->
+  <div class="card">
+    <div class="section-label">Methodology & references</div>
+    <div class="methodology">
+      <p>Tension calculated using the capstan (belt friction) equation: T₂ = T₁ · e^(μθ) per each bend. Sidewall bearing pressure = T/R at the bend. Jam ratio per IEEE/NFPA guidelines for 3-conductor pulls.</p>
+      <p>NEC Chapter 9, Table 1 fill limits applied. Conductor data from XHHW-2 copper tables. Default SWBP limit of 300 lbs/ft is conservative — check cable manufacturer specs for exact ratings.</p>
+    </div>
+  </div>
+
+  <!-- Disclaimer -->
+  <div class="disclaimer">
+    <h3>⚠ Disclaimer — preliminary estimates only</h3>
+    <p>This calculator provides preliminary estimates for educational and planning purposes only. Results are not a substitute for a professional engineering analysis and shall not be used for construction, permitting, or installation decisions.</p>
+    <p>This tool does not constitute a professional engineering service, is not reviewed or sealed by a licensed Professional Engineer, and carries no warranty of accuracy or fitness for any particular purpose. Actual cable pull conditions vary based on conduit condition, lubrication, ambient temperature, pull direction (horizontal vs. vertical vs. inclined), number and sequence of bends, and manufacturer-specific cable properties.</p>
+    <p>A licensed Professional Engineer should be consulted for project-specific cable pulling tension calculations, particularly for complex routes, critical infrastructure, or installations requiring code compliance documentation.</p>
+  </div>
+
+  <!-- Footer -->
+  <div class="footer">
+    <p>Need a stamped cable pull tension analysis for your project?</p>
+    <p>Oasis Engineering LLC · oasisengineering.com</p>
+  </div>
+
+</div>
+
+<script>
+const CONDUCTORS = {
+  "250 MCM": { od: 0.575, weight: 0.431, maxTensionPerConductor: 1667 },
+  "300 MCM": { od: 0.630, weight: 0.518, maxTensionPerConductor: 2000 },
+  "350 MCM": { od: 0.681, weight: 0.604, maxTensionPerConductor: 2333 },
+  "400 MCM": { od: 0.728, weight: 0.690, maxTensionPerConductor: 2667 },
+  "500 MCM": { od: 0.813, weight: 0.863, maxTensionPerConductor: 3333 },
+  "600 MCM": { od: 0.893, weight: 1.030, maxTensionPerConductor: 4000 },
+  "750 MCM": { od: 0.998, weight: 1.289, maxTensionPerConductor: 5000 },
+  "1000 MCM": { od: 1.152, weight: 1.718, maxTensionPerConductor: 6667 }
+};
+
+const CONDUIT_SIZES = {
+  '2"': { id: 2.067 },
+  '2-1/2"': { id: 2.469 },
+  '3"': { id: 3.068 },
+  '3-1/2"': { id: 3.548 },
+  '4"': { id: 4.026 },
+  '5"': { id: 5.047 },
+  '6"': { id: 6.065 }
+};
+
+function getVal(id) { return parseFloat(document.getElementById(id).value) || 0; }
+function getStr(id) { return document.getElementById(id).value; }
+
+function calculate() {
+  const conductorSize = getStr('conductorSize');
+  const conduitSize = getStr('conduitSize');
+  const numConductors = getVal('numConductors');
+  const straightBefore = getVal('straightBefore');
+  const straightAfter = getVal('straightAfter');
+  const numBends = getVal('numBends');
+  const bendRadius = getVal('bendRadius');
+  const bendAngle = getVal('bendAngle');
+  const frictionCoeff = getVal('frictionCoeff');
+
+  const cond = CONDUCTORS[conductorSize];
+  const pipe = CONDUIT_SIZES[conduitSize];
+  if (!cond || !pipe) return null;
+
+  const totalWeight = cond.weight * numConductors;
+  const angleRad = (bendAngle * Math.PI) / 180;
+
+  // FIX 2: Max tension scales with number of conductors
+  const maxPullTension = cond.maxTensionPerConductor * numConductors;
+
+  // FIX 4: Weight correction factor for cradled 3-conductor configuration
+  const Wc = numConductors === 3 ? 1.4 : 1.0;
+  const effectiveFriction = frictionCoeff * Wc;
+
+  // FIX 1: Baseline tailhold tension (reel drag / back-tension)
+  const tailholdTension = 50;
+
+  // Tension through straight run before bends
+  let T = tailholdTension + (totalWeight * straightBefore * effectiveFriction);
+
+  // Each bend multiplies tension via capstan equation
+  for (let i = 0; i < numBends; i++) {
+    T = T * Math.exp(effectiveFriction * angleRad);
+  }
+
+  // FIX 3: SWBP at the LAST bend (worst case — highest accumulated tension)
+  const swbp = bendRadius > 0 ? T / (bendRadius / 12) : 0;
+
+  // Tension through straight run after bends
+  T += totalWeight * straightAfter * effectiveFriction;
+
+  const conduitArea = Math.PI * Math.pow(pipe.id / 2, 2);
+  const conductorArea = numConductors * Math.PI * Math.pow(cond.od / 2, 2);
+  const fill = (conductorArea / conduitArea) * 100;
+
+  const jamR = pipe.id / cond.od;
+  const jamRisk = (numConductors === 3 && jamR >= 2.5 && jamR <= 3.2) ? 'high' : 'none';
+
+  const necFillLimit = numConductors >= 3 ? 40 : numConductors === 2 ? 31 : 53;
+
+  return {
+    totalTension: T,
+    maxTension: maxPullTension,
+    tensionOk: T <= maxPullTension,
+    swbp, swbpLimit: 300,
+    swbpOk: swbp <= 300,
+    jamRatio: jamR, jamRisk,
+    fillPercent: fill, necFillLimit,
+    fillOk: fill <= necFillLimit,
+    totalWeight,
+    conductorOd: cond.od,
+    conduitId: pipe.id,
+    conductorSize, conduitSize, numConductors
+  };
+}
+
+function badge(ok, label) {
+  const cls = ok ? 'pass' : 'fail';
+  const icon = ok ? '✓' : '✗';
+  return `<span class="badge ${cls}"><span style="font-size:10px">${icon}</span>${label}</span>`;
+}
+
+function renderCrossSection(r) {
+  const ratio = r.conductorOd / r.conduitId;
+  const cr = Math.min(14, ratio * 38);
+  let circles = '';
+  const positions = [
+    { cx: 50, cy: 35, o: 0.8 },
+    { cx: 37, cy: 58, o: 0.6 },
+    { cx: 63, cy: 58, o: 0.7 },
+    { cx: 50, cy: 65, o: 0.5 }
+  ];
+  for (let i = 0; i < Math.min(r.numConductors, 4); i++) {
+    circles += `<circle cx="${positions[i].cx}" cy="${positions[i].cy}" r="${cr}" fill="#d97706" opacity="${positions[i].o}"/>`;
+  }
+  const fillColor = r.fillOk ? '#4ade80' : '#f87171';
+  document.getElementById('crossSection').innerHTML = `
+    <svg width="100" height="100" viewBox="0 0 100 100">
+      <circle cx="50" cy="50" r="42" fill="none" stroke="#333" stroke-width="3"/>
+      <circle cx="50" cy="50" r="38" fill="none" stroke="#262626" stroke-width="1" stroke-dasharray="3 2"/>
+      ${circles}
+    </svg>
+    <div style="flex:1">
+      <div class="info-label">Cross-section</div>
+      <div class="info">
+        ${r.numConductors}&times; ${r.conductorSize} (${r.conductorOd}" OD)<br>
+        in ${r.conduitSize} conduit (${r.conduitId}" ID)<br>
+        <span style="color:${fillColor}">${r.fillPercent.toFixed(1)}% fill</span>
+        <span style="color:#525252"> (NEC max ${r.necFillLimit}%)</span>
+      </div>
+    </div>`;
+}
+
+function renderResults(r) {
+  const allPass = r.tensionOk && r.swbpOk && r.fillOk && r.jamRisk !== 'high';
+  const cardClass = allPass ? 'pass' : 'fail';
+  const pct = Math.min(100, (r.totalTension / r.maxTension) * 100);
+  let barClass = 'ok';
+  if (!r.tensionOk) barClass = 'fail';
+  else if (pct > 75) barClass = 'warn';
+
+  document.getElementById('resultsSection').innerHTML = `
+    <div class="results-header">
+      <div class="section-label" style="margin:0">Results</div>
+      ${badge(allPass, allPass ? 'ALL CHECKS PASS' : 'CHECK FAILURES')}
+    </div>
+    <div class="results-card ${cardClass}">
+      <div class="result-row">
+        <div>
+          <div class="result-label">Maximum pulling tension</div>
+          <div class="result-note">Limit: ${r.maxTension.toLocaleString()} lbs (${r.numConductors}&times; ${r.conductorSize})</div>
+        </div>
+        <div class="result-value">
+          <span class="result-num">${r.totalTension.toFixed(0)}</span>
+          <span class="result-unit">lbs</span>
+          ${badge(r.tensionOk, r.tensionOk ? 'PASS' : 'FAIL')}
+        </div>
+      </div>
+      <div class="result-row">
+        <div>
+          <div class="result-label">Sidewall bearing pressure</div>
+          <div class="result-note">Limit: ${r.swbpLimit} lbs/ft (typical jacketed cable)</div>
+        </div>
+        <div class="result-value">
+          <span class="result-num">${r.swbp.toFixed(0)}</span>
+          <span class="result-unit">lbs/ft</span>
+          ${badge(r.swbpOk, r.swbpOk ? 'PASS' : 'FAIL')}
+        </div>
+      </div>
+      <div class="result-row">
+        <div>
+          <div class="result-label">Conduit fill</div>
+          <div class="result-note">NEC limit: ${r.necFillLimit}% for ${r.numConductors} conductor${r.numConductors > 1 ? 's' : ''}</div>
+        </div>
+        <div class="result-value">
+          <span class="result-num">${r.fillPercent.toFixed(1)}</span>
+          <span class="result-unit">%</span>
+          ${badge(r.fillOk, r.fillOk ? 'PASS' : 'FAIL')}
+        </div>
+      </div>
+      <div class="result-row">
+        <div>
+          <div class="result-label">Jam ratio (D/d)</div>
+          <div class="result-note">${r.numConductors === 3 ? 'Jam zone: 2.5–3.2 for 3 conductors' : 'Jam check for 3 conductors only'}</div>
+        </div>
+        <div class="result-value">
+          <span class="result-num">${r.jamRatio.toFixed(2)}</span>
+          <span class="result-unit"></span>
+          ${badge(r.jamRisk !== 'high', r.jamRisk !== 'high' ? 'PASS' : 'FAIL')}
+        </div>
+      </div>
+      <div class="result-row" style="border-bottom:none">
+        <div><span class="result-label">Cable weight (total)</span></div>
+        <div><span style="color:#737373;font-size:14px;font-family:'JetBrains Mono',monospace">${r.totalWeight.toFixed(2)} lbs/ft</span></div>
+      </div>
+    </div>
+
+    <div class="card tension-bar-wrap">
+      <div class="tension-bar-label">Tension utilization</div>
+      <div class="tension-bar">
+        <div class="tension-bar-fill ${barClass}" style="width:${pct}%"></div>
+        <div class="tension-bar-pct">${pct.toFixed(0)}%</div>
+      </div>
+      <div class="tension-bar-range">
+        <span>0 lbs</span>
+        <span>${r.maxTension.toLocaleString()} lbs (max)</span>
+      </div>
+    </div>`;
+}
+
+function recalc() {
+  const r = calculate();
+  if (!r) return;
+  renderCrossSection(r);
+  renderResults(r);
+}
+
+recalc();
+</script>
+</body>
+</html>
