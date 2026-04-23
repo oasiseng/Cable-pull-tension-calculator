@@ -1,16 +1,27 @@
 import { useState, useMemo } from "react";
 
-// maxTensionPerConductor: max pulling tension per individual conductor (lbs)
-// Based on XHHW-2 copper, pulling eye grip limits
+// Conductor data from Southwire SIMpull XHHW-2 Copper (SPEC 10006) and RHW-2 (SPEC 10010)
+// weight: total insulated conductor weight in lbs/ft (from Southwire published data)
+// od: approx outside diameter in inches (from Southwire Table 1)
+// maxTensionPerConductor: from Southwire Maximum Pulling Tension table (Edition 2, Vol 2)
 const CONDUCTORS = {
-  "250 MCM": { od: 0.575, weight: 0.431, maxTensionPerConductor: 1667 },
-  "300 MCM": { od: 0.630, weight: 0.518, maxTensionPerConductor: 2000 },
-  "350 MCM": { od: 0.681, weight: 0.604, maxTensionPerConductor: 2333 },
-  "400 MCM": { od: 0.728, weight: 0.690, maxTensionPerConductor: 2667 },
-  "500 MCM": { od: 0.813, weight: 0.863, maxTensionPerConductor: 3333 },
-  "600 MCM": { od: 0.893, weight: 1.030, maxTensionPerConductor: 4000 },
-  "750 MCM": { od: 0.998, weight: 1.289, maxTensionPerConductor: 5000 },
-  "1000 MCM": { od: 1.152, weight: 1.718, maxTensionPerConductor: 6667 },
+  "#6 AWG":    { od: 0.274, weight: 0.097, maxTensionPerConductor: 210 },
+  "#4 AWG":    { od: 0.321, weight: 0.148, maxTensionPerConductor: 334 },
+  "#3 AWG":    { od: 0.348, weight: 0.184, maxTensionPerConductor: 421 },
+  "#2 AWG":    { od: 0.379, weight: 0.228, maxTensionPerConductor: 531 },
+  "#1 AWG":    { od: 0.435, weight: 0.291, maxTensionPerConductor: 670 },
+  "1/0 AWG":   { od: 0.476, weight: 0.361, maxTensionPerConductor: 845 },
+  "2/0 AWG":   { od: 0.520, weight: 0.450, maxTensionPerConductor: 1065 },
+  "3/0 AWG":   { od: 0.574, weight: 0.564, maxTensionPerConductor: 1342 },
+  "4/0 AWG":   { od: 0.630, weight: 0.707, maxTensionPerConductor: 1693 },
+  "250 MCM":   { od: 0.696, weight: 0.834, maxTensionPerConductor: 2000 },
+  "300 MCM":   { od: 0.732, weight: 0.992, maxTensionPerConductor: 2400 },
+  "350 MCM":   { od: 0.799, weight: 1.154, maxTensionPerConductor: 2800 },
+  "400 MCM":   { od: 0.848, weight: 1.317, maxTensionPerConductor: 3200 },
+  "500 MCM":   { od: 0.908, weight: 1.632, maxTensionPerConductor: 4000 },
+  "600 MCM":   { od: 1.008, weight: 1.964, maxTensionPerConductor: 4800 },
+  "750 MCM":   { od: 1.140, weight: 2.449, maxTensionPerConductor: 6000 },
+  "1000 MCM":  { od: 1.289, weight: 3.240, maxTensionPerConductor: 8000 },
 };
 
 const CONDUIT_SIZES = {
@@ -54,33 +65,31 @@ function calculateTension({
   const pipe = CONDUIT_SIZES[conduitSize];
   if (!cond || !pipe) return null;
 
+  // Total conductor weight (all conductors in the pull)
   const totalWeight = cond.weight * numConductors;
   const angleRad = (bendAngle * Math.PI) / 180;
 
-  // FIX 2: Max tension scales with number of conductors
+  // Max tension scales with number of conductors (per Southwire pulling tension table)
   const maxPullTension = cond.maxTensionPerConductor * numConductors;
 
-  // FIX 4: Weight correction factor for cradled 3-conductor configuration
-  const Wc = numConductors === 3 ? 1.4 : 1.0;
-  const effectiveFriction = frictionCoeff * Wc;
+  // Straight pull tension: T = W × L × μ
+  let T = totalWeight * straightLengthBefore * frictionCoeff;
 
-  // FIX 1: Baseline tailhold tension (reel drag / back-tension)
-  const tailholdTension = 50;
-
-  // Tension through straight run before bends
-  let T = tailholdTension + (totalWeight * straightLengthBefore * effectiveFriction);
-
-  // Each bend multiplies tension via capstan equation
+  // Each bend multiplies tension via capstan equation: T_out = T_in × e^(μθ)
   for (let i = 0; i < numBends; i++) {
-    T = T * Math.exp(effectiveFriction * angleRad);
+    T = T * Math.exp(frictionCoeff * angleRad);
   }
 
-  // FIX 3: SWBP at the LAST bend (worst case — highest accumulated tension)
-  // T at this point is the tension exiting the final bend, before the trailing straight
+  // SWBP at the LAST bend (worst case — highest accumulated tension)
+  // SP = T / R where R is in feet (per Southwire methodology)
   const swbp = bendRadius > 0 ? T / (bendRadius / 12) : 0;
 
   // Tension through straight run after bends
-  T += totalWeight * straightLengthAfter * effectiveFriction;
+  T += totalWeight * straightLengthAfter * frictionCoeff;
+
+  // SWBP limit: 1000 lbs/ft for building wire 8 AWG and larger per Southwire (Edition 9, Vol 2)
+  // 500 lbs/ft for 14/12/10 AWG
+  const swbpLimit = 1000;
 
   // Jam ratio
   const jam = jamRatio(pipe.id, cond.od, numConductors);
@@ -88,7 +97,7 @@ function calculateTension({
   // Fill percentage
   const fill = fillPercent(pipe.id, cond.od, numConductors);
 
-  // NEC fill check (40% for 3+ conductors)
+  // NEC fill check (40% for 3+ conductors, 31% for 2, 53% for 1)
   const necFillLimit = numConductors >= 3 ? 40 : numConductors === 2 ? 31 : 53;
 
   return {
@@ -96,8 +105,8 @@ function calculateTension({
     maxTension: maxPullTension,
     tensionOk: T <= maxPullTension,
     swbp,
-    swbpLimit: 300,
-    swbpOk: swbp <= 300,
+    swbpLimit,
+    swbpOk: swbp <= swbpLimit,
     jamRatio: jam.ratio,
     jamRisk: jam.risk,
     fillPercent: fill,
@@ -106,7 +115,6 @@ function calculateTension({
     totalWeight,
     conductorOd: cond.od,
     conduitId: pipe.id,
-    weightCorrFactor: Wc,
   };
 }
 
@@ -228,9 +236,9 @@ export default function CablePullCalculator() {
   const [conductorSize, setConductorSize] = useState("600 MCM");
   const [conduitSize, setConduitSize] = useState('4"');
   const [numConductors, setNumConductors] = useState(3);
-  const [straightBefore, setStraightBefore] = useState(100);
-  const [straightAfter, setStraightAfter] = useState(50);
-  const [numBends, setNumBends] = useState(1);
+  const [straightBefore, setStraightBefore] = useState(80);
+  const [straightAfter, setStraightAfter] = useState(0);
+  const [numBends, setNumBends] = useState(3);
   const [bendRadius, setBendRadius] = useState(16);
   const [bendAngle, setBendAngle] = useState(90);
   const [frictionCoeff, setFrictionCoeff] = useState(0.35);
@@ -391,7 +399,7 @@ export default function CablePullCalculator() {
                 value={results.swbp.toFixed(0)}
                 unit="lbs/ft"
                 status={results.swbpOk}
-                note={`Limit: ${results.swbpLimit} lbs/ft (typical jacketed cable)`}
+                note={`Limit: ${results.swbpLimit} lbs/ft (Southwire, bldg wire ≥8 AWG)`}
               />
               <ResultRow
                 label="Conduit fill"
@@ -476,10 +484,10 @@ export default function CablePullCalculator() {
           </h3>
           <div style={{ fontSize: 12, color: "#525252", lineHeight: 1.8 }}>
             <p style={{ margin: "0 0 8px" }}>
-              Tension calculated using the capstan (belt friction) equation: T₂ = T₁ · e^(μθ) per each bend. Sidewall bearing pressure = T/R at the bend. Jam ratio per IEEE/NFPA guidelines for 3-conductor pulls.
+              Tension calculated using the capstan (belt friction) equation: T_final = T · (e^(μθ))^n. Sidewall bearing pressure SP = T/R at the bend. Jam ratio per IEEE/NFPA guidelines for 3-conductor pulls.
             </p>
             <p style={{ margin: 0 }}>
-              NEC Chapter 9, Table 1 fill limits applied. Conductor data from XHHW-2 copper tables. Default SWBP limit of 300 lbs/ft is conservative — check cable manufacturer specs for exact ratings.
+              Conductor weights and ODs from Southwire SIMpull XHHW-2 Copper (SPEC 10006) and RHW-2 (SPEC 10010). Max pulling tensions from Southwire Maximum Pulling Tension table (Edition 2, Volume 2). SWBP limit of 1,000 lbs/ft per Southwire recommended maximum sidewall pressure for building wire 8 AWG and larger (Edition 9, Volume 2). NEC Chapter 9, Table 1 fill limits applied.
             </p>
           </div>
         </div>

@@ -93,6 +93,15 @@ body{background:#050505;color:#e5e5e5;font-family:'Inter',-apple-system,sans-ser
       <div class="field">
         <label>Conductor size</label>
         <select id="conductorSize" onchange="recalc()">
+          <option value="#6 AWG">#6 AWG</option>
+          <option value="#4 AWG">#4 AWG</option>
+          <option value="#3 AWG">#3 AWG</option>
+          <option value="#2 AWG">#2 AWG</option>
+          <option value="#1 AWG">#1 AWG</option>
+          <option value="1/0 AWG">1/0 AWG</option>
+          <option value="2/0 AWG">2/0 AWG</option>
+          <option value="3/0 AWG">3/0 AWG</option>
+          <option value="4/0 AWG">4/0 AWG</option>
           <option value="250 MCM">250 MCM</option>
           <option value="300 MCM">300 MCM</option>
           <option value="350 MCM">350 MCM</option>
@@ -139,14 +148,14 @@ body{background:#050505;color:#e5e5e5;font-family:'Inter',-apple-system,sans-ser
       <div class="field">
         <label>Straight run before bend</label>
         <div class="field-row">
-          <input type="number" id="straightBefore" value="100" min="0" oninput="recalc()">
+          <input type="number" id="straightBefore" value="80" min="0" oninput="recalc()">
           <span class="unit">ft</span>
         </div>
       </div>
       <div class="field">
         <label>Straight run after bend</label>
         <div class="field-row">
-          <input type="number" id="straightAfter" value="50" min="0" oninput="recalc()">
+          <input type="number" id="straightAfter" value="0" min="0" oninput="recalc()">
           <span class="unit">ft</span>
         </div>
       </div>
@@ -155,7 +164,7 @@ body{background:#050505;color:#e5e5e5;font-family:'Inter',-apple-system,sans-ser
       <div class="field">
         <label>Number of bends</label>
         <div class="field-row">
-          <input type="number" id="numBends" value="1" min="0" max="10" step="1" oninput="recalc()">
+          <input type="number" id="numBends" value="3" min="0" max="10" step="1" oninput="recalc()">
         </div>
       </div>
       <div class="field">
@@ -185,8 +194,8 @@ body{background:#050505;color:#e5e5e5;font-family:'Inter',-apple-system,sans-ser
   <div class="card">
     <div class="section-label">Methodology & references</div>
     <div class="methodology">
-      <p>Tension calculated using the capstan (belt friction) equation: T₂ = T₁ · e^(μθ) per each bend. Sidewall bearing pressure = T/R at the bend. Jam ratio per IEEE/NFPA guidelines for 3-conductor pulls.</p>
-      <p>NEC Chapter 9, Table 1 fill limits applied. Conductor data from XHHW-2 copper tables. Default SWBP limit of 300 lbs/ft is conservative — check cable manufacturer specs for exact ratings.</p>
+      <p>Tension calculated using the capstan (belt friction) equation: T_final = T · (e^(μθ))^n. Sidewall bearing pressure SP = T/R at the bend. Jam ratio per IEEE/NFPA guidelines for 3-conductor pulls.</p>
+      <p>Conductor weights and ODs from Southwire SIMpull XHHW-2 Copper (SPEC 10006) and RHW-2 (SPEC 10010). Max pulling tensions from Southwire Maximum Pulling Tension table (Edition 2, Volume 2). SWBP limit of 1,000 lbs/ft per Southwire recommended maximum sidewall pressure for building wire 8 AWG and larger (Edition 9, Volume 2). NEC Chapter 9, Table 1 fill limits applied.</p>
     </div>
   </div>
 
@@ -208,14 +217,23 @@ body{background:#050505;color:#e5e5e5;font-family:'Inter',-apple-system,sans-ser
 
 <script>
 const CONDUCTORS = {
-  "250 MCM": { od: 0.575, weight: 0.431, maxTensionPerConductor: 1667 },
-  "300 MCM": { od: 0.630, weight: 0.518, maxTensionPerConductor: 2000 },
-  "350 MCM": { od: 0.681, weight: 0.604, maxTensionPerConductor: 2333 },
-  "400 MCM": { od: 0.728, weight: 0.690, maxTensionPerConductor: 2667 },
-  "500 MCM": { od: 0.813, weight: 0.863, maxTensionPerConductor: 3333 },
-  "600 MCM": { od: 0.893, weight: 1.030, maxTensionPerConductor: 4000 },
-  "750 MCM": { od: 0.998, weight: 1.289, maxTensionPerConductor: 5000 },
-  "1000 MCM": { od: 1.152, weight: 1.718, maxTensionPerConductor: 6667 }
+  "#6 AWG": { od: 0.274, weight: 0.097, maxTensionPerConductor: 210 },
+  "#4 AWG": { od: 0.321, weight: 0.148, maxTensionPerConductor: 334 },
+  "#3 AWG": { od: 0.348, weight: 0.184, maxTensionPerConductor: 421 },
+  "#2 AWG": { od: 0.379, weight: 0.228, maxTensionPerConductor: 531 },
+  "#1 AWG": { od: 0.435, weight: 0.291, maxTensionPerConductor: 670 },
+  "1/0 AWG": { od: 0.476, weight: 0.361, maxTensionPerConductor: 845 },
+  "2/0 AWG": { od: 0.520, weight: 0.450, maxTensionPerConductor: 1065 },
+  "3/0 AWG": { od: 0.574, weight: 0.564, maxTensionPerConductor: 1342 },
+  "4/0 AWG": { od: 0.630, weight: 0.707, maxTensionPerConductor: 1693 },
+  "250 MCM": { od: 0.696, weight: 0.834, maxTensionPerConductor: 2000 },
+  "300 MCM": { od: 0.732, weight: 0.992, maxTensionPerConductor: 2400 },
+  "350 MCM": { od: 0.799, weight: 1.154, maxTensionPerConductor: 2800 },
+  "400 MCM": { od: 0.848, weight: 1.317, maxTensionPerConductor: 3200 },
+  "500 MCM": { od: 0.908, weight: 1.632, maxTensionPerConductor: 4000 },
+  "600 MCM": { od: 1.008, weight: 1.964, maxTensionPerConductor: 4800 },
+  "750 MCM": { od: 1.140, weight: 2.449, maxTensionPerConductor: 6000 },
+  "1000 MCM": { od: 1.289, weight: 3.240, maxTensionPerConductor: 8000 }
 };
 
 const CONDUIT_SIZES = {
@@ -249,29 +267,21 @@ function calculate() {
   const totalWeight = cond.weight * numConductors;
   const angleRad = (bendAngle * Math.PI) / 180;
 
-  // FIX 2: Max tension scales with number of conductors
   const maxPullTension = cond.maxTensionPerConductor * numConductors;
 
-  // FIX 4: Weight correction factor for cradled 3-conductor configuration
-  const Wc = numConductors === 3 ? 1.4 : 1.0;
-  const effectiveFriction = frictionCoeff * Wc;
+  // Straight pull: T = W × L × μ (per Southwire/ELC methodology)
+  let T = totalWeight * straightBefore * frictionCoeff;
 
-  // FIX 1: Baseline tailhold tension (reel drag / back-tension)
-  const tailholdTension = 50;
-
-  // Tension through straight run before bends
-  let T = tailholdTension + (totalWeight * straightBefore * effectiveFriction);
-
-  // Each bend multiplies tension via capstan equation
+  // Each bend: T_out = T_in × e^(μθ)
   for (let i = 0; i < numBends; i++) {
-    T = T * Math.exp(effectiveFriction * angleRad);
+    T = T * Math.exp(frictionCoeff * angleRad);
   }
 
-  // FIX 3: SWBP at the LAST bend (worst case — highest accumulated tension)
+  // SWBP at last bend (worst case)
   const swbp = bendRadius > 0 ? T / (bendRadius / 12) : 0;
 
-  // Tension through straight run after bends
-  T += totalWeight * straightAfter * effectiveFriction;
+  // Trailing straight run
+  T += totalWeight * straightAfter * frictionCoeff;
 
   const conduitArea = Math.PI * Math.pow(pipe.id / 2, 2);
   const conductorArea = numConductors * Math.PI * Math.pow(cond.od / 2, 2);
@@ -286,8 +296,8 @@ function calculate() {
     totalTension: T,
     maxTension: maxPullTension,
     tensionOk: T <= maxPullTension,
-    swbp, swbpLimit: 300,
-    swbpOk: swbp <= 300,
+    swbp, swbpLimit: 1000,
+    swbpOk: swbp <= 1000,
     jamRatio: jamR, jamRisk,
     fillPercent: fill, necFillLimit,
     fillOk: fill <= necFillLimit,
