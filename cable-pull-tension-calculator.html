@@ -44,6 +44,10 @@ body{background:#050505;color:#e5e5e5;font-family:'Inter',-apple-system,sans-ser
 .badge{display:inline-flex;align-items:center;gap:6px;padding:4px 12px;border-radius:20px;font-size:12px;font-weight:600;letter-spacing:0.02em}
 .badge.pass{background:#0a2e1a;color:#4ade80;border:1px solid #166534}
 .badge.fail{background:#2e0a0a;color:#f87171;border:1px solid #7f1d1d}
+.badge.na{background:#171717;color:#a3a3a3;border:1px solid #404040}
+.error-row{color:#f87171;font-size:13px;line-height:1.6;padding:12px 0;border-bottom:1px solid #1a1a1a}
+.error-row:last-child{border-bottom:none}
+.field-hint{font-size:11px;color:#525252;margin-top:6px;line-height:1.5}
 .tension-bar-wrap{margin-bottom:32px}
 .tension-bar-label{font-size:12px;color:#737373;margin-bottom:12px}
 .tension-bar{position:relative;height:32px;background:#171717;border-radius:8px;overflow:hidden}
@@ -144,6 +148,14 @@ body{background:#050505;color:#e5e5e5;font-family:'Inter',-apple-system,sans-ser
   <!-- Route Geometry -->
   <div class="section">
     <div class="section-label">Route geometry</div>
+    <div class="field">
+      <label>Incoming tension at conduit entry</label>
+      <div class="field-row">
+        <input type="number" id="incomingTension" value="" min="0" placeholder="blank = 25 × cable weight" oninput="recalc()">
+        <span class="unit">lbs</span>
+      </div>
+      <div class="field-hint">Reel or back tension. Leave blank to use 25 × total cable weight per foot (Southwire approximation for a reel fed horizontally).</div>
+    </div>
     <div class="grid-2">
       <div class="field">
         <label>Straight run before bend</label>
@@ -194,8 +206,9 @@ body{background:#050505;color:#e5e5e5;font-family:'Inter',-apple-system,sans-ser
   <div class="card">
     <div class="section-label">Methodology & references</div>
     <div class="methodology">
-      <p>Tension calculated using the capstan (belt friction) equation: T_final = T · (e^(μθ))^n. Sidewall bearing pressure SP = T/R at the bend. Jam ratio per IEEE/NFPA guidelines for 3-conductor pulls.</p>
-      <p>Conductor weights and ODs from Southwire SIMpull XHHW-2 Copper (SPEC 10006) and RHW-2 (SPEC 10010). Max pulling tensions from Southwire Maximum Pulling Tension table (Edition 2, Volume 2). SWBP limit of 1,000 lbs/ft per Southwire recommended maximum sidewall pressure for building wire 8 AWG and larger (Edition 9, Volume 2). NEC Chapter 9, Table 1 fill limits applied.</p>
+      <p>Straight runs: T_out = w·μ·W·L + T_in. Bends (capstan approximation): T_out = T_in · e^(w·μ·φ) per bend. W is the total cable weight per foot and w is the weight correction factor: 1 for one conductor; for three conductors 1 + (4/3)·(d/(D−d))² when cradled (D/d ≥ 2.5) or 1/√(1 − (d/(D−d))²) when triangular; 1.4 for four or more; two conductors use the triangular factor (Southwire Power Cable Installation Guide, equations E-7 and E-15 to E-19). Incoming tension defaults to 25·W, the Southwire approximation for a reel fed horizontally (Installation and Application Guide for 600V Conductors).</p>
+      <p>Sidewall bearing pressure at the last bend: T/R for one conductor, (3w−2)·T/(3R) for three cradled, w·T/(2R) for three triangular, with T the tension leaving the bend and R the bend radius in feet (equations E-20 to E-22). For two conductors and for four or more, T/R with the total tension is used as an upper bound. The result depends on which radius is entered: the inside radius of a bend is smaller than its centerline radius and gives a higher pressure, so confirm the basis with the cable manufacturer. Jam ratio D/d is checked for 3-conductor pulls only; the 2.5–3.2 zone covers the bands that Southwire's jamming-probability figure (F-16) marks moderate or significant (2.5–3.0) and small (3.0–3.2).</p>
+      <p>Conductor weights and ODs from Southwire SIMpull XHHW-2 Copper (SPEC 10006) and RHW-2 (SPEC 10010). Max pulling tension per Southwire Maximum Pulling Tension table (Edition 2, Volume 2): 0.008 lb/cmil × number of conductors, × 0.8 for more than three conductors. This is the conductor limit only; the rating of the pulling eye, grip, rope and swivel is not checked. SWBP limit of 1,000 lbs/ft is the Southwire recommended maximum sidewall pressure for its building wire single conductors 8 AWG and larger (Edition 9, Volume 2); other cables and other manufacturers have different limits. NEC Chapter 9, Table 1 fill limits applied.</p>
     </div>
   </div>
 
@@ -216,24 +229,44 @@ body{background:#050505;color:#e5e5e5;font-family:'Inter',-apple-system,sans-ser
 </div>
 
 <script>
+// ==== CALC CORE: keep this block identical in cable-pull-tension-calculator.html and .jsx ====
+// tests/cable-pull.regression.test.mjs fails if the two copies differ.
+//
+// Method, as published by the cable manufacturer the limits are taken from:
+//   Straight section       T_out = w * mu * W * L + T_in       Southwire Power Cable Installation Guide (2005), E-7
+//   Bend (approximation)   T_out = T_in * e^(w * mu * phi)     same guide, E-15
+//   Weight correction w    1 conductor: 1
+//                          3 cradled: 1 + (4/3) * (d / (D - d))^2
+//                          3 triangular: 1 / sqrt(1 - (d / (D - d))^2)
+//                          4 or more: 1.4; 2 conductors use the triangular factor      same guide, E-16 to E-19
+//   Configuration          3 conductors are cradled when D/d >= 2.5, else triangular   same guide, Figure F-13
+//   Incoming tension       T_in = 25 * W when fed off a reel horizontally
+//                          Southwire Installation and Application Guide for 600V Conductors (2007), p. 13
+//   Sidewall pressure      1 conductor: T / R; 3 cradled: (3w - 2) * T / (3R); 3 triangular: w * T / (2R)
+//                          same guide, E-20 to E-22 (T = tension out of the bend, R = bend radius in feet)
+//   Allowable tension      S * cmil * n, multiplied by 0.8 when n > 3
+//                          Southwire "Maximum Pulling Tension for Electrical Conductors" (Edition 2, Volume 2)
+//
+// Conductor data: Southwire SIMpull XHHW-2 Copper (SPEC 10006) and RHW-2 (SPEC 10010).
+// weight: lbs/ft per conductor. od: inches. maxTensionPerConductor: lbs (0.008 lb/cmil, copper).
 const CONDUCTORS = {
-  "#6 AWG": { od: 0.274, weight: 0.097, maxTensionPerConductor: 210 },
-  "#4 AWG": { od: 0.321, weight: 0.148, maxTensionPerConductor: 334 },
-  "#3 AWG": { od: 0.348, weight: 0.184, maxTensionPerConductor: 421 },
-  "#2 AWG": { od: 0.379, weight: 0.228, maxTensionPerConductor: 531 },
-  "#1 AWG": { od: 0.435, weight: 0.291, maxTensionPerConductor: 670 },
-  "1/0 AWG": { od: 0.476, weight: 0.361, maxTensionPerConductor: 845 },
-  "2/0 AWG": { od: 0.520, weight: 0.450, maxTensionPerConductor: 1065 },
-  "3/0 AWG": { od: 0.574, weight: 0.564, maxTensionPerConductor: 1342 },
-  "4/0 AWG": { od: 0.630, weight: 0.707, maxTensionPerConductor: 1693 },
-  "250 MCM": { od: 0.696, weight: 0.834, maxTensionPerConductor: 2000 },
-  "300 MCM": { od: 0.732, weight: 0.992, maxTensionPerConductor: 2400 },
-  "350 MCM": { od: 0.799, weight: 1.154, maxTensionPerConductor: 2800 },
-  "400 MCM": { od: 0.848, weight: 1.317, maxTensionPerConductor: 3200 },
-  "500 MCM": { od: 0.908, weight: 1.632, maxTensionPerConductor: 4000 },
-  "600 MCM": { od: 1.008, weight: 1.964, maxTensionPerConductor: 4800 },
-  "750 MCM": { od: 1.140, weight: 2.449, maxTensionPerConductor: 6000 },
-  "1000 MCM": { od: 1.289, weight: 3.240, maxTensionPerConductor: 8000 }
+  "#6 AWG":    { od: 0.274, weight: 0.097, maxTensionPerConductor: 210 },
+  "#4 AWG":    { od: 0.321, weight: 0.148, maxTensionPerConductor: 334 },
+  "#3 AWG":    { od: 0.348, weight: 0.184, maxTensionPerConductor: 421 },
+  "#2 AWG":    { od: 0.379, weight: 0.228, maxTensionPerConductor: 531 },
+  "#1 AWG":    { od: 0.435, weight: 0.291, maxTensionPerConductor: 670 },
+  "1/0 AWG":   { od: 0.476, weight: 0.361, maxTensionPerConductor: 845 },
+  "2/0 AWG":   { od: 0.520, weight: 0.450, maxTensionPerConductor: 1065 },
+  "3/0 AWG":   { od: 0.574, weight: 0.564, maxTensionPerConductor: 1342 },
+  "4/0 AWG":   { od: 0.630, weight: 0.707, maxTensionPerConductor: 1693 },
+  "250 MCM":   { od: 0.696, weight: 0.834, maxTensionPerConductor: 2000 },
+  "300 MCM":   { od: 0.732, weight: 0.992, maxTensionPerConductor: 2400 },
+  "350 MCM":   { od: 0.799, weight: 1.154, maxTensionPerConductor: 2800 },
+  "400 MCM":   { od: 0.848, weight: 1.317, maxTensionPerConductor: 3200 },
+  "500 MCM":   { od: 0.908, weight: 1.632, maxTensionPerConductor: 4000 },
+  "600 MCM":   { od: 1.008, weight: 1.964, maxTensionPerConductor: 4800 },
+  "750 MCM":   { od: 1.140, weight: 2.449, maxTensionPerConductor: 6000 },
+  "1000 MCM":  { od: 1.289, weight: 3.240, maxTensionPerConductor: 8000 },
 };
 
 const CONDUIT_SIZES = {
@@ -243,69 +276,252 @@ const CONDUIT_SIZES = {
   '3-1/2"': { id: 3.548 },
   '4"': { id: 4.026 },
   '5"': { id: 5.047 },
-  '6"': { id: 6.065 }
+  '6"': { id: 6.065 },
 };
 
-function getVal(id) { return parseFloat(document.getElementById(id).value) || 0; }
-function getStr(id) { return document.getElementById(id).value; }
+const MIN_CONDUCTORS = 1;
+const MAX_CONDUCTORS = 6;
+const MAX_BENDS = 10;
+const MAX_BEND_ANGLE_DEG = 360;
+// Southwire's recommended maximum sidewall pressure for Southwire building wire, single conductors 8 AWG and
+// larger (Edition 9, Volume 2). Every size in CONDUCTORS is 8 AWG or larger. Other cables and other
+// manufacturers have different limits: this is not a generic value.
+const SWBP_LIMIT_LBS_PER_FT = 1000;
+const MULTI_CONDUCTOR_TENSION_FACTOR = 0.8; // applies when more than 3 conductors are pulled together
+const CRADLED_MIN_RATIO = 2.5;              // D/d at or above which 3 conductors are cradled
+const REEL_FEED_TENSION_FEET = 25;          // default T_in = 25 ft x total cable weight (lbs/ft)
+const JAM_ZONE_MIN = 2.5;
+const JAM_ZONE_MAX = 3.2;
 
-function calculate() {
-  const conductorSize = getStr('conductorSize');
-  const conduitSize = getStr('conduitSize');
-  const numConductors = getVal('numConductors');
-  const straightBefore = getVal('straightBefore');
-  const straightAfter = getVal('straightAfter');
-  const numBends = getVal('numBends');
-  const bendRadius = getVal('bendRadius');
-  const bendAngle = getVal('bendAngle');
-  const frictionCoeff = getVal('frictionCoeff');
+// A blank field is "missing", never zero.
+function toNumber(value) {
+  if (typeof value === "number") return value;
+  if (typeof value !== "string") return NaN;
+  const text = value.trim();
+  if (text === "") return NaN;
+  return Number(text);
+}
 
-  const cond = CONDUCTORS[conductorSize];
-  const pipe = CONDUIT_SIZES[conduitSize];
-  if (!cond || !pipe) return null;
+function isBlank(value) {
+  return value === undefined || value === null || (typeof value === "string" && value.trim() === "");
+}
 
-  const totalWeight = cond.weight * numConductors;
-  const angleRad = (bendAngle * Math.PI) / 180;
+function invalidPull(raw, errors) {
+  return {
+    valid: false,
+    errors,
+    summary: { state: "invalid", label: "INPUT REQUIRED - NOT EVALUATED" },
+    conductorSize: raw.conductorSize,
+    conduitSize: raw.conduitSize,
+    numConductors: raw.numConductors,
+    totalTension: null,
+    maxTension: null,
+    tensionOk: false,
+    swbp: null,
+    swbpApplicable: false,
+    swbpLimit: SWBP_LIMIT_LBS_PER_FT,
+    swbpOk: false,
+    jamRatio: null,
+    jamApplicable: false,
+    jamRisk: "not evaluated",
+    fillPercent: null,
+    necFillLimit: null,
+    fillOk: false,
+    totalWeight: null,
+    conductorOd: null,
+    conduitId: null,
+  };
+}
 
-  const maxPullTension = cond.maxTensionPerConductor * numConductors;
+// raw: { conductorSize, conduitSize, numConductors, frictionCoeff, incomingTension,
+//        straightBefore, straightAfter, numBends, bendRadius, bendAngle }
+// Numeric fields may be numbers or the raw text of an input. incomingTension blank = 25 x W.
+function computeCablePull(raw) {
+  const errors = [];
+  const cond = CONDUCTORS[raw.conductorSize];
+  const pipe = CONDUIT_SIZES[raw.conduitSize];
+  if (!cond) errors.push("Select a conductor size.");
+  if (!pipe) errors.push("Select a conduit size.");
 
-  // Straight pull: T = W × L × μ (per Southwire/ELC methodology)
-  let T = totalWeight * straightBefore * frictionCoeff;
+  const n = toNumber(raw.numConductors);
+  if (!Number.isInteger(n) || n < MIN_CONDUCTORS || n > MAX_CONDUCTORS) {
+    errors.push("Number of conductors must be a whole number from " + MIN_CONDUCTORS + " to " + MAX_CONDUCTORS + ".");
+  }
+  const mu = toNumber(raw.frictionCoeff);
+  if (!Number.isFinite(mu) || mu <= 0) errors.push("Friction coefficient is required and must be greater than 0.");
+  const lengthBefore = toNumber(raw.straightBefore);
+  if (!Number.isFinite(lengthBefore) || lengthBefore < 0) errors.push("Straight run before bend is required (0 ft or more).");
+  const lengthAfter = toNumber(raw.straightAfter);
+  if (!Number.isFinite(lengthAfter) || lengthAfter < 0) errors.push("Straight run after bend is required (0 ft or more).");
+  const numBends = toNumber(raw.numBends);
+  if (!Number.isInteger(numBends) || numBends < 0 || numBends > MAX_BENDS) {
+    errors.push("Number of bends must be a whole number from 0 to " + MAX_BENDS + ".");
+  }
+  const hasBends = Number.isInteger(numBends) && numBends > 0;
+  const bendAngle = toNumber(raw.bendAngle);
+  const bendRadius = toNumber(raw.bendRadius);
+  if (hasBends) {
+    if (!Number.isFinite(bendAngle) || bendAngle <= 0 || bendAngle > MAX_BEND_ANGLE_DEG) {
+      errors.push("Bend angle is required when there are bends (more than 0 and at most " + MAX_BEND_ANGLE_DEG + " degrees).");
+    }
+    if (!Number.isFinite(bendRadius) || bendRadius <= 0) {
+      errors.push("Bend radius is required when there are bends (more than 0 in).");
+    }
+  }
+  const incomingAuto = isBlank(raw.incomingTension);
+  const incomingEntered = incomingAuto ? NaN : toNumber(raw.incomingTension);
+  if (!incomingAuto && (!Number.isFinite(incomingEntered) || incomingEntered < 0)) {
+    errors.push("Incoming tension must be 0 lbs or more (leave blank to use 25 x cable weight).");
+  }
+  if (errors.length > 0) return invalidPull(raw, errors);
 
-  // Each bend: T_out = T_in × e^(μθ)
-  for (let i = 0; i < numBends; i++) {
-    T = T * Math.exp(frictionCoeff * angleRad);
+  // Geometry and weight correction factor
+  const sizeRatio = pipe.id / cond.od;                 // D/d
+  const wedge = cond.od / (pipe.id - cond.od);         // d/(D - d)
+  if ((n === 2 || n === 3) && !(wedge < 1)) {
+    return invalidPull(raw, [n + " conductors of this size do not fit in this conduit (D/d = " + sizeRatio.toFixed(2) + ")."]);
+  }
+  let configuration;
+  let weightCorrectionFactor;
+  if (n === 1) {
+    configuration = "single";
+    weightCorrectionFactor = 1;
+  } else if (n === 2) {
+    configuration = "dual";
+    weightCorrectionFactor = 1 / Math.sqrt(1 - wedge * wedge);
+  } else if (n === 3 && sizeRatio >= CRADLED_MIN_RATIO) {
+    configuration = "cradled";
+    weightCorrectionFactor = 1 + (4 / 3) * wedge * wedge;
+  } else if (n === 3) {
+    configuration = "triangular";
+    weightCorrectionFactor = 1 / Math.sqrt(1 - wedge * wedge);
+  } else {
+    configuration = "complex";
+    weightCorrectionFactor = 1.4;
   }
 
-  // SWBP at last bend (worst case)
-  const swbp = bendRadius > 0 ? T / (bendRadius / 12) : 0;
+  const totalWeight = cond.weight * n;                 // lbs/ft, all conductors
+  const incomingTension = incomingAuto ? REEL_FEED_TENSION_FEET * totalWeight : incomingEntered;
+  const effectiveFriction = weightCorrectionFactor * mu;
 
-  // Trailing straight run
-  T += totalWeight * straightAfter * frictionCoeff;
+  // Straight run before the bends
+  let T = incomingTension + effectiveFriction * totalWeight * lengthBefore;
+  const tensionIntoFirstBend = T;
+  if (numBends > 0 && !(T > 0)) {
+    return invalidPull(raw, [
+      "Tension entering the first bend is zero, so the bends cannot be evaluated. " +
+      "Enter the incoming (reel or back) tension, or leave it blank to use 25 x cable weight.",
+    ]);
+  }
+
+  // Bends
+  const angleRad = numBends > 0 ? (bendAngle * Math.PI) / 180 : 0;
+  for (let i = 0; i < numBends; i++) {
+    T = T * Math.exp(effectiveFriction * angleRad);
+  }
+  const tensionOutLastBend = T;
+
+  // Sidewall pressure at the last bend (highest tension). Not applicable without bends.
+  let swbp = null;
+  let swbpFormula = "not applicable (no bends)";
+  if (numBends > 0) {
+    const radiusFt = bendRadius / 12;
+    if (configuration === "single") {
+      swbp = tensionOutLastBend / radiusFt;
+      swbpFormula = "T / R";
+    } else if (configuration === "cradled") {
+      swbp = ((3 * weightCorrectionFactor - 2) * tensionOutLastBend) / (3 * radiusFt);
+      swbpFormula = "(3w - 2) T / (3R), cradled";
+    } else if (configuration === "triangular") {
+      swbp = (weightCorrectionFactor * tensionOutLastBend) / (2 * radiusFt);
+      swbpFormula = "w T / (2R), triangular";
+    } else {
+      // No manufacturer formula verified for 2 or for 4 or more conductors: use the total tension (upper bound).
+      swbp = tensionOutLastBend / radiusFt;
+      swbpFormula = "T / R with total tension (upper bound)";
+    }
+  }
+
+  // Straight run after the bends
+  T += effectiveFriction * totalWeight * lengthAfter;
+
+  const multiConductorFactor = n > 3 ? MULTI_CONDUCTOR_TENSION_FACTOR : 1;
+  const maxTension = Math.round(cond.maxTensionPerConductor * n * multiConductorFactor);
 
   const conduitArea = Math.PI * Math.pow(pipe.id / 2, 2);
-  const conductorArea = numConductors * Math.PI * Math.pow(cond.od / 2, 2);
-  const fill = (conductorArea / conduitArea) * 100;
+  const conductorArea = n * Math.PI * Math.pow(cond.od / 2, 2);
+  const fillPercent = (conductorArea / conduitArea) * 100;
+  // NEC Chapter 9, Table 1: 53% for 1 conductor, 31% for 2, 40% for more than 2
+  const necFillLimit = n >= 3 ? 40 : n === 2 ? 31 : 53;
 
-  const jamR = pipe.id / cond.od;
-  const jamRisk = (numConductors === 3 && jamR >= 2.5 && jamR <= 3.2) ? 'high' : 'none';
+  const jamApplicable = n === 3;
+  const jamRisk = jamApplicable && sizeRatio >= JAM_ZONE_MIN && sizeRatio <= JAM_ZONE_MAX ? "high" : "none";
 
-  const necFillLimit = numConductors >= 3 ? 40 : numConductors === 2 ? 31 : 53;
+  const tensionOk = T <= maxTension;
+  const swbpApplicable = numBends > 0;
+  const swbpOk = swbpApplicable ? swbp <= SWBP_LIMIT_LBS_PER_FT : null;   // null = not applicable
+  const fillOk = fillPercent <= necFillLimit;
+  const allPass = tensionOk && swbpOk !== false && fillOk && jamRisk !== "high";
 
   return {
+    valid: true,
+    errors: [],
+    summary: allPass ? { state: "pass", label: "ALL CHECKS PASS" } : { state: "fail", label: "CHECK FAILURES" },
+    conductorSize: raw.conductorSize,
+    conduitSize: raw.conduitSize,
+    numConductors: n,
+    numBends,
+    configuration,
+    weightCorrectionFactor,
+    incomingTension,
+    incomingTensionAuto: incomingAuto,
+    tensionIntoFirstBend,
+    tensionOutLastBend,
     totalTension: T,
-    maxTension: maxPullTension,
-    tensionOk: T <= maxPullTension,
-    swbp, swbpLimit: 1000,
-    swbpOk: swbp <= 1000,
-    jamRatio: jamR, jamRisk,
-    fillPercent: fill, necFillLimit,
-    fillOk: fill <= necFillLimit,
+    maxTension,
+    multiConductorFactor,
+    tensionOk,
+    swbp,
+    swbpApplicable,
+    swbpFormula,
+    swbpLimit: SWBP_LIMIT_LBS_PER_FT,
+    swbpOk,
+    jamRatio: sizeRatio,
+    jamApplicable,
+    jamRisk,
+    fillPercent,
+    necFillLimit,
+    fillOk,
     totalWeight,
     conductorOd: cond.od,
     conduitId: pipe.id,
-    conductorSize, conduitSize, numConductors
   };
+}
+// ==== END CALC CORE ====
+
+function getStr(id) {
+  const el = document.getElementById(id);
+  return el ? el.value : '';
+}
+
+// Reads the raw text of every input. Blank or malformed fields are reported, never treated as zero.
+function calculate() {
+  return computeCablePull({
+    conductorSize: getStr('conductorSize'),
+    conduitSize: getStr('conduitSize'),
+    numConductors: getStr('numConductors'),
+    frictionCoeff: getStr('frictionCoeff'),
+    incomingTension: getStr('incomingTension'),
+    straightBefore: getStr('straightBefore'),
+    straightAfter: getStr('straightAfter'),
+    numBends: getStr('numBends'),
+    bendRadius: getStr('bendRadius'),
+    bendAngle: getStr('bendAngle')
+  });
+}
+
+function escapeHtml(text) {
+  return String(text).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 }
 
 function badge(ok, label) {
@@ -314,7 +530,19 @@ function badge(ok, label) {
   return `<span class="badge ${cls}"><span style="font-size:10px">${icon}</span>${label}</span>`;
 }
 
+function badgeNA() {
+  return '<span class="badge na">N/A</span>';
+}
+
 function renderCrossSection(r) {
+  if (!r.valid) {
+    document.getElementById('crossSection').innerHTML = `
+    <div style="flex:1">
+      <div class="info-label">Cross-section</div>
+      <div class="info">Not drawn: complete the inputs listed under Results.</div>
+    </div>`;
+    return;
+  }
   const ratio = r.conductorOd / r.conduitId;
   const cr = Math.min(14, ratio * 38);
   let circles = '';
@@ -337,50 +565,83 @@ function renderCrossSection(r) {
     <div style="flex:1">
       <div class="info-label">Cross-section</div>
       <div class="info">
-        ${r.numConductors}&times; ${r.conductorSize} (${r.conductorOd}" OD)<br>
-        in ${r.conduitSize} conduit (${r.conduitId}" ID)<br>
+        ${r.numConductors}&times; ${escapeHtml(r.conductorSize)} (${r.conductorOd}" OD)<br>
+        in ${escapeHtml(r.conduitSize)} conduit (${r.conduitId}" ID)<br>
         <span style="color:${fillColor}">${r.fillPercent.toFixed(1)}% fill</span>
         <span style="color:#525252"> (NEC max ${r.necFillLimit}%)</span>
       </div>
     </div>`;
 }
 
+function renderInvalid(r) {
+  document.getElementById('resultsSection').innerHTML = `
+    <div class="results-header">
+      <div class="section-label" style="margin:0">Results</div>
+      ${badge(false, r.summary.label)}
+    </div>
+    <div class="results-card fail">
+      ${r.errors.map(e => `<div class="error-row">${escapeHtml(e)}</div>`).join('')}
+      <div class="error-row" style="color:#737373">No check has been evaluated. Nothing on this page is a pass until every input is complete.</div>
+    </div>`;
+}
+
 function renderResults(r) {
-  const allPass = r.tensionOk && r.swbpOk && r.fillOk && r.jamRisk !== 'high';
+  if (!r.valid) {
+    renderInvalid(r);
+    return;
+  }
+  const allPass = r.summary.state === 'pass';
   const cardClass = allPass ? 'pass' : 'fail';
-  const pct = Math.min(100, (r.totalTension / r.maxTension) * 100);
+  const utilization = (r.totalTension / r.maxTension) * 100;   // shown as-is, even above 100%
+  const pct = Math.min(100, utilization);                      // bar width only
   let barClass = 'ok';
   if (!r.tensionOk) barClass = 'fail';
   else if (pct > 75) barClass = 'warn';
 
-  document.getElementById('resultsSection').innerHTML = `
-    <div class="results-header">
-      <div class="section-label" style="margin:0">Results</div>
-      ${badge(allPass, allPass ? 'ALL CHECKS PASS' : 'CHECK FAILURES')}
-    </div>
-    <div class="results-card ${cardClass}">
-      <div class="result-row">
-        <div>
-          <div class="result-label">Maximum pulling tension</div>
-          <div class="result-note">Limit: ${r.maxTension.toLocaleString()} lbs (${r.numConductors}&times; ${r.conductorSize})</div>
-        </div>
-        <div class="result-value">
-          <span class="result-num">${r.totalTension.toFixed(0)}</span>
-          <span class="result-unit">lbs</span>
-          ${badge(r.tensionOk, r.tensionOk ? 'PASS' : 'FAIL')}
-        </div>
-      </div>
+  const tensionFactorNote = r.multiConductorFactor < 1 ? ` &times; ${r.multiConductorFactor} for more than 3 conductors` : '';
+  const incomingNote = r.incomingTensionAuto ? '25 &times; cable weight (reel fed horizontally)' : 'entered value';
+  const swbpRow = r.swbpApplicable ? `
       <div class="result-row">
         <div>
           <div class="result-label">Sidewall bearing pressure</div>
-          <div class="result-note">Limit: ${r.swbpLimit} lbs/ft (typical jacketed cable)</div>
+          <div class="result-note">Limit: ${r.swbpLimit} lbs/ft (Southwire building wire, 8 AWG and larger) &middot; ${escapeHtml(r.swbpFormula)}</div>
         </div>
         <div class="result-value">
           <span class="result-num">${r.swbp.toFixed(0)}</span>
           <span class="result-unit">lbs/ft</span>
           ${badge(r.swbpOk, r.swbpOk ? 'PASS' : 'FAIL')}
         </div>
-      </div>
+      </div>` : `
+      <div class="result-row">
+        <div>
+          <div class="result-label">Sidewall bearing pressure</div>
+          <div class="result-note">Not applicable: the route has no bends</div>
+        </div>
+        <div class="result-value">
+          <span class="result-num">&mdash;</span>
+          <span class="result-unit"></span>
+          ${badgeNA()}
+        </div>
+      </div>`;
+  const jamBadge = r.jamApplicable ? badge(r.jamRisk !== 'high', r.jamRisk !== 'high' ? 'PASS' : 'FAIL') : badgeNA();
+
+  document.getElementById('resultsSection').innerHTML = `
+    <div class="results-header">
+      <div class="section-label" style="margin:0">Results</div>
+      ${badge(allPass, r.summary.label)}
+    </div>
+    <div class="results-card ${cardClass}">
+      <div class="result-row">
+        <div>
+          <div class="result-label">Maximum pulling tension</div>
+          <div class="result-note">Limit: ${r.maxTension.toLocaleString()} lbs (${r.numConductors}&times; ${escapeHtml(r.conductorSize)}${tensionFactorNote}) &middot; conductor limit only, pulling device not checked</div>
+        </div>
+        <div class="result-value">
+          <span class="result-num">${r.totalTension.toFixed(0)}</span>
+          <span class="result-unit">lbs</span>
+          ${badge(r.tensionOk, r.tensionOk ? 'PASS' : 'FAIL')}
+        </div>
+      </div>${swbpRow}
       <div class="result-row">
         <div>
           <div class="result-label">Conduit fill</div>
@@ -395,13 +656,27 @@ function renderResults(r) {
       <div class="result-row">
         <div>
           <div class="result-label">Jam ratio (D/d)</div>
-          <div class="result-note">${r.numConductors === 3 ? 'Jam zone: 2.5–3.2 for 3 conductors' : 'Jam check for 3 conductors only'}</div>
+          <div class="result-note">${r.jamApplicable ? 'Jam zone: 2.5–3.2 for 3 conductors' : 'Not evaluated: jam check is for 3 conductors only'}</div>
         </div>
         <div class="result-value">
           <span class="result-num">${r.jamRatio.toFixed(2)}</span>
           <span class="result-unit"></span>
-          ${badge(r.jamRisk !== 'high', r.jamRisk !== 'high' ? 'PASS' : 'FAIL')}
+          ${jamBadge}
         </div>
+      </div>
+      <div class="result-row">
+        <div>
+          <div class="result-label">Incoming tension</div>
+          <div class="result-note">${incomingNote}</div>
+        </div>
+        <div><span style="color:#737373;font-size:14px;font-family:'JetBrains Mono',monospace">${r.incomingTension.toFixed(0)} lbs</span></div>
+      </div>
+      <div class="result-row">
+        <div>
+          <div class="result-label">Weight correction factor (w)</div>
+          <div class="result-note">${escapeHtml(r.configuration)} configuration</div>
+        </div>
+        <div><span style="color:#737373;font-size:14px;font-family:'JetBrains Mono',monospace">${r.weightCorrectionFactor.toFixed(3)}</span></div>
       </div>
       <div class="result-row" style="border-bottom:none">
         <div><span class="result-label">Cable weight (total)</span></div>
@@ -413,7 +688,7 @@ function renderResults(r) {
       <div class="tension-bar-label">Tension utilization</div>
       <div class="tension-bar">
         <div class="tension-bar-fill ${barClass}" style="width:${pct}%"></div>
-        <div class="tension-bar-pct">${pct.toFixed(0)}%</div>
+        <div class="tension-bar-pct">${utilization.toFixed(0)}%</div>
       </div>
       <div class="tension-bar-range">
         <span>0 lbs</span>
@@ -424,7 +699,6 @@ function renderResults(r) {
 
 function recalc() {
   const r = calculate();
-  if (!r) return;
   renderCrossSection(r);
   renderResults(r);
 }
